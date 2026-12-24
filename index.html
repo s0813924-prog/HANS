@@ -1,0 +1,1376 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>籃球_ | NBA 風格互動投籃</title>
+    <!-- 引入 Google Fonts：Noto Sans TC 與運動計分板風格字體 Oswald / Teko -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@500;700;900&family=Oswald:wght@600;700&display=swap" rel="stylesheet">
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* 自訂全域與遊戲專屬樣式 */
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+            touch-action: none; /* 防止手機端拖曳時捲動頁面 */
+        }
+
+        body {
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+            background-color: #0a0e17;
+            font-family: 'Noto Sans TC', sans-serif;
+            height: 100dvh;
+            width: 100vw;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .font-scoreboard {
+            font-family: 'Oswald', 'Noto Sans TC', sans-serif;
+            letter-spacing: 0.04em;
+        }
+
+        /* NBA 轉播計分板光澤與邊框質感 */
+        .nba-scoreboard {
+            background: linear-gradient(180deg, #162238 0%, #0b1220 100%);
+            border-bottom: 3px solid #c8102e; /* NBA 經典紅 */
+            box-shadow: 0 6px 24px rgba(0, 0, 0, 0.65);
+        }
+
+        .nba-badge {
+            background: linear-gradient(135deg, #1d428a 0%, #1d428a 48%, #c8102e 52%, #c8102e 100%);
+        }
+
+        .score-flash {
+            animation: scorePulse 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+        }
+
+        @keyframes scorePulse {
+            0% { transform: scale(1); color: #ffffff; }
+            40% { transform: scale(1.28); color: #fdb927; text-shadow: 0 0 16px rgba(253, 185, 39, 0.8); }
+            100% { transform: scale(1); color: #ffffff; }
+        }
+
+        /* 街機/轉播按鈕質感 */
+        .btn-nba {
+            background: linear-gradient(180deg, #25344f 0%, #162033 100%);
+            border: 1px solid rgba(255, 255, 255, 0.18);
+            box-shadow: 0 3px 0 #090d16, 0 4px 10px rgba(0,0,0,0.4);
+            transition: transform 0.1s ease, box-shadow 0.1s ease, background 0.15s ease;
+        }
+        .btn-nba:hover {
+            background: linear-gradient(180deg, #2f4263 0%, #1c2940 100%);
+            border-color: rgba(253, 185, 39, 0.5);
+        }
+        .btn-nba:active {
+            transform: translateY(2px);
+            box-shadow: 0 1px 0 #090d16;
+        }
+
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            cursor: grab;
+        }
+        canvas:active {
+            cursor: grabbing;
+        }
+    </style>
+</head>
+<body>
+
+    <!-- 頂部 NBA 轉播風格計分板 -->
+    <header class="nba-scoreboard relative z-20 px-3 py-2 sm:px-6 sm:py-3 flex items-center justify-between gap-2 shrink-0">
+        <!-- 左側：品牌標題「籃球_」 -->
+        <div class="flex items-center gap-2.5 sm:gap-3">
+            <div class="nba-badge w-8 h-10 sm:w-9 sm:h-11 rounded-md flex items-center justify-center shadow-inner border border-white/20 shrink-0">
+                <!-- 簡易籃球剪影 SVG -->
+                <svg class="w-5 h-5 sm:w-6 sm:h-6 text-white drop-shadow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <circle cx="12" cy="12" r="9" />
+                    <path d="M3.6 9h16.8M3.6 15h16.8M12 3v18" />
+                </svg>
+            </div>
+            <div>
+                <div class="flex items-center gap-1.5">
+                    <h1 class="text-xl sm:text-2xl font-black tracking-tight text-white leading-none">
+                        籃球<span class="text-[#fdb927] animate-pulse">_</span>
+                    </h1>
+                    <span class="hidden md:inline-block text-[10px] font-bold uppercase tracking-widest bg-[#c8102e] text-white px-1.5 py-0.5 rounded">
+                        LIVE COURT
+                    </span>
+                </div>
+                <p class="text-[11px] sm:text-xs text-slate-300 mt-0.5 font-medium">職業投籃訓練場</p>
+            </div>
+        </div>
+
+        <!-- 中央：核心數據面板 (得分 / 連進 / 最高紀錄) -->
+        <div class="flex items-center bg-[#070b14]/90 border border-slate-700/80 rounded-xl px-2.5 py-1 sm:px-5 sm:py-1.5 gap-3 sm:gap-6 shadow-inner">
+            <!-- 目前得分 -->
+            <div class="text-center min-w-[54px] sm:min-w-[72px]">
+                <div class="text-[10px] sm:text-xs font-bold text-[#fdb927] tracking-wider">得分</div>
+                <div id="scoreDisplay" class="font-scoreboard text-2xl sm:text-3xl font-bold text-white leading-tight">0</div>
+            </div>
+
+            <div class="h-7 w-[1px] bg-slate-700/80"></div>
+
+            <!-- 連進 (Streak) -->
+            <div class="text-center min-w-[46px] sm:min-w-[60px]">
+                <div class="text-[10px] sm:text-xs font-bold text-slate-400 tracking-wider">連進</div>
+                <div id="streakDisplay" class="font-scoreboard text-xl sm:text-2xl font-bold text-emerald-400 leading-tight">0</div>
+            </div>
+
+            <div class="h-7 w-[1px] bg-slate-700/80"></div>
+
+            <!-- 最高紀錄 -->
+            <div class="text-center min-w-[54px] sm:min-w-[72px]">
+                <div class="text-[10px] sm:text-xs font-bold text-slate-400 tracking-wider">最高紀錄</div>
+                <div id="bestDisplay" class="font-scoreboard text-xl sm:text-2xl font-bold text-slate-200 leading-tight">0</div>
+            </div>
+        </div>
+
+        <!-- 右側：控制按鈕 (音效開關 / 重新開始) -->
+        <div class="flex items-center gap-2">
+            <button id="muteBtn" type="button" title="切換音效" class="btn-nba p-2 sm:px-3 sm:py-2 rounded-lg text-slate-200 flex items-center justify-center gap-1.5 text-xs sm:text-sm font-bold">
+                <!-- 喇叭開啟圖示 -->
+                <svg id="soundOnIcon" class="w-4 h-4 sm:w-5 sm:h-5 text-[#fdb927]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                    <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+                    <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+                    <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+                </svg>
+                <!-- 靜音圖示 (預設隱藏) -->
+                <svg id="soundOffIcon" class="w-4 h-4 sm:w-5 sm:h-5 text-slate-400 hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                    <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+                    <line x1="23" y1="9" x2="17" y2="15"></line>
+                    <line x1="17" y1="9" x2="23" y2="15"></line>
+                </svg>
+                <span class="hidden lg:inline">音效</span>
+            </button>
+
+            <button id="resetBtn" type="button" class="btn-nba px-3 py-2 sm:px-4 sm:py-2 rounded-lg text-white flex items-center gap-1.5 text-xs sm:text-sm font-bold">
+                <svg class="w-4 h-4 text-[#c8102e]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path>
+                    <path d="M3 3v5h5"></path>
+                </svg>
+                <span>重新開始</span>
+            </button>
+        </div>
+    </header>
+
+    <!-- 主遊戲畫布容器 -->
+    <main id="canvasContainer" class="relative flex-1 w-full h-full overflow-hidden">
+        <canvas id="gameCanvas"></canvas>
+
+        <!-- 底部操作提示膠囊 (會在第一次投籃後淡化但保持可辨識) -->
+        <div id="instructionBanner" class="pointer-events-none absolute bottom-4 left-1/2 -translate-x-1/2 z-10 transition-opacity duration-500">
+            <div class="bg-[#0b1220]/85 backdrop-blur-md border border-[#fdb927]/40 text-white px-4 py-2 rounded-full shadow-lg flex items-center gap-2 text-xs sm:text-sm font-bold whitespace-nowrap">
+                <span class="inline-block w-2 h-2 rounded-full bg-[#fdb927] animate-ping"></span>
+                <span>按住並向後拖曳籃球瞄準，放開即可投籃！</span>
+            </div>
+        </div>
+    </main>
+
+    <script>
+        /**
+         * 「籃球_」NBA 風格單頁互動投籃遊戲
+         * 包含：
+         * 1. Web Audio API 合成音效引擎（運球/彈跳、打鐵聲、空心刷網聲、得分提示音）
+         * 2. 2D 物理引擎（重力、空氣阻力、籃板反彈、左右籃框圓柱邊緣碰撞、地板彈跳）
+         * 3. 動態物理籃網網格（進球時隨球體通過產生波浪形變）
+         * 4. 拋物線虛線瞄準系統（支援滑鼠與觸控反向拉弓式瞄準）
+         */
+
+        // ==========================================
+        // 1. Web Audio API 音效系統 (無外部音檔依賴)
+        // ==========================================
+        class SoundEffects {
+            constructor() {
+                this.ctx = null;
+                this.muted = false;
+            }
+
+            init() {
+                if (!this.ctx) {
+                    const AudioContext = window.AudioContext || window.webkitAudioContext;
+                    if (AudioContext) {
+                        this.ctx = new AudioContext();
+                    }
+                }
+                if (this.ctx && this.ctx.state === 'suspended') {
+                    this.ctx.resume();
+                }
+            }
+
+            toggleMute() {
+                this.muted = !this.muted;
+                return this.muted;
+            }
+
+            // 投籃出手「咻」聲
+            playShoot() {
+                if (this.muted) return;
+                this.init();
+                if (!this.ctx) return;
+
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'triangle';
+                osc.frequency.setValueAtTime(160, now);
+                osc.frequency.exponentialRampToValueAtTime(340, now + 0.14);
+
+                gain.gain.setValueAtTime(0.15, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.16);
+            }
+
+            // 籃板或地板彈跳聲
+            playBounce(intensity = 1) {
+                if (this.muted) return;
+                this.init();
+                if (!this.ctx) return;
+
+                const vol = Math.min(0.4, Math.max(0.03, intensity * 0.25));
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(140, now);
+                osc.frequency.exponentialRampToValueAtTime(52, now + 0.12);
+
+                gain.gain.setValueAtTime(vol, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.13);
+
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.13);
+            }
+
+            // 籃框金屬打鐵聲 (Rim Clank)
+            playRimHit(intensity = 1) {
+                if (this.muted) return;
+                this.init();
+                if (!this.ctx) return;
+
+                const vol = Math.min(0.35, Math.max(0.04, intensity * 0.22));
+                const now = this.ctx.currentTime;
+
+                // 雙頻金屬共鳴
+                [420, 685].forEach((freq, idx) => {
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.type = idx === 0 ? 'triangle' : 'square';
+                    osc.frequency.setValueAtTime(freq, now);
+                    osc.frequency.exponentialRampToValueAtTime(freq * 0.72, now + 0.18);
+
+                    gain.gain.setValueAtTime(vol * (idx === 0 ? 1 : 0.4), now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.19);
+
+                    osc.connect(gain);
+                    gain.connect(this.ctx.destination);
+                    osc.start(now);
+                    osc.stop(now + 0.19);
+                });
+            }
+
+            // 空心/進球刷網聲 (Swish) + 轉播得分提示和弦
+            playSwishAndScore(isSwish = false) {
+                if (this.muted) return;
+                this.init();
+                if (!this.ctx) return;
+
+                const now = this.ctx.currentTime;
+
+                // 1. 白噪音模擬籃網摩擦「刷」聲
+                const bufferSize = this.ctx.sampleRate * 0.26;
+                const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+                const data = buffer.getChannelData(0);
+                for (let i = 0; i < bufferSize; i++) {
+                    data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (this.ctx.sampleRate * 0.08));
+                }
+
+                const noise = this.ctx.createBufferSource();
+                noise.buffer = buffer;
+
+                const filter = this.ctx.createBiquadFilter();
+                filter.type = 'bandpass';
+                filter.frequency.setValueAtTime(1800, now);
+                filter.Q.value = 1.4;
+
+                const noiseGain = this.ctx.createGain();
+                noiseGain.gain.setValueAtTime(isSwish ? 0.45 : 0.3, now);
+                noiseGain.gain.exponentialRampToValueAtTime(0.01, now + 0.25);
+
+                noise.connect(filter);
+                filter.connect(noiseGain);
+                noiseGain.connect(this.ctx.destination);
+                noise.start(now);
+
+                // 2. 清脆NBA轉播得分雙音提示 (Chime)
+                const notes = isSwish ? [587.33, 880, 1174.66] : [523.25, 783.99];
+                notes.forEach((freq, i) => {
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.type = 'sine';
+                    const startTime = now + i * 0.065;
+                    osc.frequency.setValueAtTime(freq, startTime);
+
+                    gain.gain.setValueAtTime(0.14, startTime);
+                    gain.gain.exponentialRampToValueAtTime(0.001, startTime + 0.35);
+
+                    osc.connect(gain);
+                    gain.connect(this.ctx.destination);
+                    osc.start(startTime);
+                    osc.stop(startTime + 0.36);
+                });
+            }
+        }
+
+        // ==========================================
+        // 2. 遊戲主控與物理引擎
+        // ==========================================
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const container = document.getElementById('canvasContainer');
+
+        // UI 元素
+        const scoreDisplay = document.getElementById('scoreDisplay');
+        const streakDisplay = document.getElementById('streakDisplay');
+        const bestDisplay = document.getElementById('bestDisplay');
+        const muteBtn = document.getElementById('muteBtn');
+        const soundOnIcon = document.getElementById('soundOnIcon');
+        const soundOffIcon = document.getElementById('soundOffIcon');
+        const resetBtn = document.getElementById('resetBtn');
+        const instructionBanner = document.getElementById('instructionBanner');
+
+        const sfx = new SoundEffects();
+
+        // 遊戲狀態變數
+        let width = 0;
+        let height = 0;
+        let dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+        let score = 0;
+        let streak = 0;
+        let bestScore = parseInt(localStorage.getItem('basketball_best_score') || '0', 10);
+        bestDisplay.textContent = bestScore;
+
+        let hasShotOnce = false;
+
+        // 場景幾何結構 (依螢幕尺寸動態計算)
+        const court = {
+            floorY: 0,
+            threePointX: 0
+        };
+
+        const hoop = {
+            x: 0,           // 籃框中心 X
+            y: 0,           // 籃框高度 Y
+            rimRadius: 36,  // 籃框半徑
+            rimThickness: 5,
+            leftRim: { x: 0, y: 0 },
+            rightRim: { x: 0, y: 0 },
+            boardX: 0,      // 籃板正面 X
+            boardTop: 0,
+            boardBottom: 0,
+            boardWidth: 12,
+            netHeight: 54,
+            netSway: 0,     // 籃網擺動幅度
+            netSwayVel: 0,  // 籃網擺動速度
+            rimFlash: 0     // 進球時籃框發光特效
+        };
+
+        // 籃球物件
+        const ball = {
+            x: 0,
+            y: 0,
+            vx: 0,
+            vy: 0,
+            radius: 21,
+            rotation: 0,
+            angularVel: 0,
+            state: 'IDLE', // 'IDLE' | 'AIMING' | 'FLYING'
+            touchedRimOrBoard: false,
+            scoredThisShot: false,
+            prevY: 0,
+            resetTimer: 0,
+            spawnX: 0,
+            spawnY: 0,
+            trail: [] // 飛行殘影軌跡
+        };
+
+        // 拖曳瞄準狀態
+        const aim = {
+            isDragging: false,
+            startX: 0,
+            startY: 0,
+            currX: 0,
+            currY: 0,
+            launchVx: 0,
+            launchVy: 0,
+            powerRatio: 0
+        };
+
+        // 浮動文字與粒子特效
+        let floatingTexts = [];
+        let particles = [];
+
+        // 物理常數 (每秒基準，配合 dt 步進)
+        const GRAVITY = 1380;        // 重力加速度 (px/s^2)
+        const AIR_DRAG = 0.996;      // 空氣阻力
+        const RESTITUTION_FLOOR = 0.72;
+        const RESTITUTION_BOARD = 0.68;
+        const RESTITUTION_RIM = 0.58;
+        const MAX_LAUNCH_SPEED = 1480;
+
+        /**
+         * 響應式畫布尺寸與場景座標配置
+         */
+        function resizeCanvas() {
+            const rect = container.getBoundingClientRect();
+            width = rect.width;
+            height = rect.height;
+            dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+            canvas.width = Math.floor(width * dpr);
+            canvas.height = Math.floor(height * dpr);
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+            // 判斷直屏或橫屏以調整比例
+            const isMobile = width < 640;
+
+            // 地板位置
+            court.floorY = height - (isMobile ? 54 : 68);
+
+            // 籃球大小自適應
+            ball.radius = isMobile ? Math.max(17, Math.min(21, width * 0.048)) : 22;
+
+            // 籃框與籃板位置 (右側)
+            hoop.rimRadius = ball.radius * 1.68;
+            hoop.netHeight = hoop.rimRadius * 1.55;
+            hoop.boardX = width - (isMobile ? 34 : Math.max(70, width * 0.09));
+            hoop.x = hoop.boardX - hoop.rimRadius - 14;
+            hoop.y = Math.max(145, height * (isMobile ? 0.33 : 0.36));
+
+            hoop.leftRim = { x: hoop.x - hoop.rimRadius, y: hoop.y };
+            hoop.rightRim = { x: hoop.x + hoop.rimRadius, y: hoop.y };
+
+            const boardHeight = isMobile ? 115 : 140;
+            hoop.boardBottom = hoop.y + 24;
+            hoop.boardTop = hoop.boardBottom - boardHeight;
+
+            // 三分線位置 (作為 2分 / 3分 判定參考線)
+            court.threePointX = Math.max(width * 0.42, hoop.x - (isMobile ? 195 : 340));
+
+            // 籃球預設發球點
+            if (ball.state === 'IDLE' || ball.state === 'AIMING') {
+                setBallSpawnPosition(false);
+            }
+        }
+
+        /**
+         * 設定下一次投籃的籃球位置（隨連進次數微微變化投籃點，增加可玩性）
+         */
+        function setBallSpawnPosition(randomize = true) {
+            const isMobile = width < 640;
+            const minX = isMobile ? ball.radius + 32 : Math.max(90, width * 0.14);
+            const maxX = Math.max(minX + 40, hoop.x - (isMobile ? 155 : 270));
+
+            let targetX;
+            if (!randomize || streak === 0) {
+                // 預設在三分線附近偏前一點的舒適投籃點
+                targetX = isMobile ? width * 0.24 : width * 0.26;
+                targetX = Math.max(minX, Math.min(maxX, targetX));
+            } else {
+                // 連進後在罰球線至三分線外隨機切換點位
+                targetX = minX + Math.random() * (maxX - minX);
+            }
+
+            const minY = Math.max(hoop.y + 70, court.floorY - (isMobile ? 185 : 230));
+            const maxY = court.floorY - ball.radius - (isMobile ? 75 : 95);
+            const targetY = randomize && streak > 0
+                ? minY + Math.random() * (maxY - minY)
+                : (minY + maxY) * 0.52;
+
+            ball.spawnX = targetX;
+            ball.spawnY = targetY;
+            ball.x = targetX;
+            ball.y = targetY;
+            ball.vx = 0;
+            ball.vy = 0;
+            ball.angularVel = 0;
+            ball.state = 'IDLE';
+            ball.touchedRimOrBoard = false;
+            ball.scoredThisShot = false;
+            ball.resetTimer = 0;
+            ball.trail = [];
+        }
+
+        // ==========================================
+        // 3. 輸入控制 (滑鼠 & 觸控反向拉弓瞄準)
+        // ==========================================
+        function getPointerPos(e) {
+            const rect = canvas.getBoundingClientRect();
+            const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+            const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+            return {
+                x: clientX - rect.left,
+                y: clientY - rect.top
+            };
+        }
+
+        function handlePointerDown(e) {
+            if (ball.state !== 'IDLE') return;
+            sfx.init(); // 解鎖瀏覽器音訊環境
+
+            const pos = getPointerPos(e);
+            const distToBall = Math.hypot(pos.x - ball.x, pos.y - ball.y);
+
+            // 放寬觸控感應半徑，讓手機與滑鼠都非常容易抓取籃球，或點擊球場任意處直接拉弓
+            if (distToBall <= ball.radius * 3.8 || pos.x < hoop.x - 60) {
+                aim.isDragging = true;
+                ball.state = 'AIMING';
+                aim.startX = pos.x;
+                aim.startY = pos.y;
+                aim.currX = pos.x;
+                aim.currY = pos.y;
+                updateAimVector();
+            }
+        }
+
+        function handlePointerMove(e) {
+            if (!aim.isDragging || ball.state !== 'AIMING') return;
+            if (e.cancelable) e.preventDefault();
+
+            const pos = getPointerPos(e);
+            aim.currX = pos.x;
+            aim.currY = pos.y;
+            updateAimVector();
+        }
+
+        function handlePointerUp() {
+            if (!aim.isDragging || ball.state !== 'AIMING') return;
+            aim.isDragging = false;
+
+            // 拉動距離太短則取消投籃回到待機
+            if (aim.powerRatio < 0.12) {
+                ball.state = 'IDLE';
+                return;
+            }
+
+            // 發射籃球
+            ball.state = 'FLYING';
+            ball.vx = aim.launchVx;
+            ball.vy = aim.launchVy;
+            // 賦予標準投籃後旋 (Backspin)
+            ball.angularVel = -7.5 * aim.powerRatio;
+            ball.prevY = ball.y;
+            ball.resetTimer = 0;
+
+            sfx.playShoot();
+
+            if (!hasShotOnce) {
+                hasShotOnce = true;
+                instructionBanner.style.opacity = '0.35';
+            }
+        }
+
+        /**
+         * 計算彈弓拉弓向量：向後下方拉動 -> 向前上方拋物線發射
+         */
+        function updateAimVector() {
+            const dx = aim.startX - aim.currX;
+            const dy = aim.startY - aim.currY;
+            const rawDist = Math.hypot(dx, dy);
+
+            // 最大拉動距離 (px)
+            const maxDrag = Math.min(210, Math.max(130, width * 0.22));
+            const clampedDist = Math.min(rawDist, maxDrag);
+            aim.powerRatio = clampedDist / maxDrag;
+
+            if (rawDist > 1) {
+                const speed = aim.powerRatio * MAX_LAUNCH_SPEED;
+                aim.launchVx = (dx / rawDist) * speed;
+                aim.launchVy = (dy / rawDist) * speed;
+            } else {
+                aim.launchVx = 0;
+                aim.launchVy = 0;
+            }
+        }
+
+        canvas.addEventListener('mousedown', handlePointerDown);
+        window.addEventListener('mousemove', handlePointerMove);
+        window.addEventListener('mouseup', handlePointerUp);
+
+        canvas.addEventListener('touchstart', handlePointerDown, { passive: false });
+        window.addEventListener('touchmove', handlePointerMove, { passive: false });
+        window.addEventListener('touchend', handlePointerUp);
+
+        // 音效開關與重新開始按鈕事件
+        muteBtn.addEventListener('click', () => {
+            const isMuted = sfx.toggleMute();
+            soundOnIcon.classList.toggle('hidden', isMuted);
+            soundOffIcon.classList.toggle('hidden', !isMuted);
+        });
+
+        resetBtn.addEventListener('click', () => {
+            score = 0;
+            streak = 0;
+            scoreDisplay.textContent = '0';
+            streakDisplay.textContent = '0';
+            floatingTexts = [];
+            particles = [];
+            setBallSpawnPosition(false);
+            spawnFloatingText(width * 0.5, height * 0.45, '比賽重新開始！', '#ffffff', 24);
+        });
+
+        // ==========================================
+        // 4. 物理更新與進球判定
+        // ==========================================
+        function spawnFloatingText(x, y, text, color = '#fdb927', size = 28) {
+            floatingTexts.push({
+                x,
+                y,
+                vy: -75,
+                text,
+                color,
+                size,
+                alpha: 1.0,
+                life: 1.25
+            });
+        }
+
+        function spawnScoreParticles(x, y) {
+            const colors = ['#fdb927', '#ffffff', '#c8102e', '#38bdf8'];
+            for (let i = 0; i < 26; i++) {
+                const angle = (Math.PI * 2 * i) / 26 + (Math.random() - 0.5) * 0.3;
+                const speed = 110 + Math.random() * 220;
+                particles.push({
+                    x,
+                    y,
+                    vx: Math.cos(angle) * speed,
+                    vy: Math.sin(angle) * speed - 60,
+                    radius: 3 + Math.random() * 4,
+                    color: colors[i % colors.length],
+                    alpha: 1,
+                    life: 0.7 + Math.random() * 0.4
+                });
+            }
+        }
+
+        /**
+         * 圓形與固定點 (籃框左/右緣) 的彈性碰撞處理
+         */
+        function resolvePointCollision(pointX, pointY) {
+            const dx = ball.x - pointX;
+            const dy = ball.y - pointY;
+            const dist = Math.hypot(dx, dy);
+            const minDist = ball.radius + hoop.rimThickness;
+
+            if (dist < minDist && dist > 0.0001) {
+                const nx = dx / dist;
+                const ny = dy / dist;
+
+                // 推開重疊部分
+                const overlap = minDist - dist;
+                ball.x += nx * overlap;
+                ball.y += ny * overlap;
+
+                // 計算相對法線速度
+                const vn = ball.vx * nx + ball.vy * ny;
+                if (vn < 0) {
+                    const impulse = -(1 + RESTITUTION_RIM) * vn;
+                    ball.vx += impulse * nx;
+                    ball.vy += impulse * ny;
+
+                    // 切線摩擦力影響旋轉
+                    const tx = -ny;
+                    const ty = nx;
+                    const vt = ball.vx * tx + ball.vy * ty;
+                    ball.angularVel = vt / ball.radius;
+
+                    ball.touchedRimOrBoard = true;
+                    sfx.playRimHit(Math.abs(vn) / 600);
+                }
+            }
+        }
+
+        function updatePhysics(dt) {
+            // 籃網彈簧擺動衰減
+            const netSpring = -120 * hoop.netSway - 8 * hoop.netSwayVel;
+            hoop.netSwayVel += netSpring * dt;
+            hoop.netSway += hoop.netSwayVel * dt;
+
+            if (hoop.rimFlash > 0) {
+                hoop.rimFlash = Math.max(0, hoop.rimFlash - dt * 2.5);
+            }
+
+            // 更新浮動文字
+            for (let i = floatingTexts.length - 1; i >= 0; i--) {
+                const ft = floatingTexts[i];
+                ft.y += ft.vy * dt;
+                ft.vy *= 0.96;
+                ft.life -= dt;
+                ft.alpha = Math.max(0, Math.min(1, ft.life * 1.4));
+                if (ft.life <= 0) floatingTexts.splice(i, 1);
+            }
+
+            // 更新慶祝粒子
+            for (let i = particles.length - 1; i >= 0; i--) {
+                const p = particles[i];
+                p.vy += 520 * dt;
+                p.x += p.vx * dt;
+                p.y += p.vy * dt;
+                p.life -= dt;
+                p.alpha = Math.max(0, p.life);
+                if (p.life <= 0) particles.splice(i, 1);
+            }
+
+            if (ball.state !== 'FLYING') return;
+
+            // 使用子步進 (Sub-stepping) 確保高速球體不會穿透籃框或籃板
+            const steps = 4;
+            const subDt = dt / steps;
+
+            for (let s = 0; s < steps; s++) {
+                ball.prevY = ball.y;
+
+                // 重力與空氣阻力
+                ball.vy += GRAVITY * subDt;
+                ball.vx *= Math.pow(AIR_DRAG, subDt * 60);
+                ball.vy *= Math.pow(AIR_DRAG, subDt * 60);
+
+                ball.x += ball.vx * subDt;
+                ball.y += ball.vy * subDt;
+                ball.rotation += ball.angularVel * subDt;
+
+                // 1. 籃板碰撞檢測 (矩形區域)
+                const boardRight = hoop.boardX + hoop.boardWidth;
+                if (
+                    ball.y + ball.radius > hoop.boardTop &&
+                    ball.y - ball.radius < hoop.boardBottom
+                ) {
+                    // 撞擊籃板正面 (左側)
+                    if (ball.x + ball.radius > hoop.boardX && ball.x < hoop.boardX && ball.vx > 0) {
+                        ball.x = hoop.boardX - ball.radius;
+                        const impactSpeed = Math.abs(ball.vx);
+                        ball.vx = -ball.vx * RESTITUTION_BOARD;
+                        ball.angularVel = -ball.vy / ball.radius * 0.6;
+                        ball.touchedRimOrBoard = true;
+                        sfx.playBounce(impactSpeed / 750);
+                    }
+                    // 撞擊籃板背面 (右側)
+                    else if (ball.x - ball.radius < boardRight && ball.x > boardRight && ball.vx < 0) {
+                        ball.x = boardRight + ball.radius;
+                        ball.vx = -ball.vx * RESTITUTION_BOARD;
+                        ball.touchedRimOrBoard = true;
+                        sfx.playBounce(Math.abs(ball.vx) / 750);
+                    }
+                }
+                // 撞擊籃板上緣
+                if (
+                    ball.x + ball.radius > hoop.boardX &&
+                    ball.x - ball.radius < boardRight &&
+                    ball.y + ball.radius > hoop.boardTop &&
+                    ball.prevY + ball.radius <= hoop.boardTop + 6 &&
+                    ball.vy > 0
+                ) {
+                    ball.y = hoop.boardTop - ball.radius;
+                    ball.vy = -ball.vy * RESTITUTION_BOARD;
+                    ball.touchedRimOrBoard = true;
+                    sfx.playBounce(Math.abs(ball.vy) / 750);
+                }
+
+                // 2. 籃框左右兩端圓緣碰撞
+                resolvePointCollision(hoop.leftRim.x, hoop.leftRim.y);
+                resolvePointCollision(hoop.rightRim.x, hoop.rightRim.y);
+
+                // 3. 進球判定：球心由上往下穿過籃框水平線，且位於左右籃框之間
+                if (
+                    !ball.scoredThisShot &&
+                    ball.vy > 0 &&
+                    ball.prevY <= hoop.y &&
+                    ball.y >= hoop.y &&
+                    ball.x > hoop.leftRim.x + ball.radius * 0.25 &&
+                    ball.x < hoop.rightRim.x - ball.radius * 0.25
+                ) {
+                    handleScore();
+                }
+
+                // 4. 地板碰撞
+                if (ball.y + ball.radius >= court.floorY) {
+                    ball.y = court.floorY - ball.radius;
+                    if (Math.abs(ball.vy) > 95) {
+                        sfx.playBounce(Math.abs(ball.vy) / 850);
+                        ball.vy = -ball.vy * RESTITUTION_FLOOR;
+                        ball.vx *= 0.84;
+                        ball.angularVel = ball.vx / ball.radius;
+                    } else {
+                        ball.vy = 0;
+                        ball.vx *= 0.92;
+                        ball.angularVel = ball.vx / ball.radius;
+                    }
+                }
+
+                // 5. 左右邊界牆面反彈
+                if (ball.x - ball.radius < 0) {
+                    ball.x = ball.radius;
+                    ball.vx = -ball.vx * 0.65;
+                } else if (ball.x + ball.radius > width) {
+                    ball.x = width - ball.radius;
+                    ball.vx = -ball.vx * 0.65;
+                }
+            }
+
+            // 記錄飛行尾跡
+            ball.trail.push({ x: ball.x, y: ball.y });
+            if (ball.trail.length > 14) {
+                ball.trail.shift();
+            }
+
+            // 判斷何時重置下一顆球
+            ball.resetTimer += dt;
+            const isSlowOnFloor = ball.y + ball.radius >= court.floorY - 2 && Math.hypot(ball.vx, ball.vy) < 130;
+            if ((ball.scoredThisShot && ball.resetTimer > 1.05) || isSlowOnFloor || ball.resetTimer > 4.2) {
+                // 若未進球則連進歸零
+                if (!ball.scoredThisShot && streak > 0) {
+                    streak = 0;
+                    streakDisplay.textContent = '0';
+                }
+                setBallSpawnPosition(true);
+            }
+        }
+
+        /**
+         * 處理進球得分邏輯與視覺/音效回饋
+         */
+        function handleScore() {
+            ball.scoredThisShot = true;
+            ball.resetTimer = 0;
+
+            // 籃網晃動與籃框發光
+            hoop.netSwayVel = (ball.vx * 0.18) + (ball.vx >= 0 ? 14 : -14);
+            hoop.rimFlash = 1.0;
+
+            // 判定三分球或兩分球
+            const isThreePointer = ball.spawnX <= court.threePointX;
+            const isSwish = !ball.touchedRimOrBoard;
+            const pointsEarned = isThreePointer ? 3 : 2;
+
+            score += pointsEarned;
+            streak += 1;
+
+            if (score > bestScore) {
+                bestScore = score;
+                localStorage.setItem('basketball_best_score', bestScore.toString());
+            }
+
+            // 更新 UI 與跳動動畫
+            scoreDisplay.textContent = score;
+            streakDisplay.textContent = streak;
+            bestDisplay.textContent = bestScore;
+
+            scoreDisplay.classList.remove('score-flash');
+            void scoreDisplay.offsetWidth; // 觸發 reflow 重啟動畫
+            scoreDisplay.classList.add('score-flash');
+
+            // 音效與特效
+            sfx.playSwishAndScore(isSwish);
+            spawnScoreParticles(hoop.x, hoop.y + 12);
+
+            // 浮動得分提示文字
+            const mainLabel = `+${pointsEarned} 分！`;
+            spawnFloatingText(hoop.x, hoop.y - 34, mainLabel, '#fdb927', 34);
+
+            if (isSwish) {
+                spawnFloatingText(hoop.x, hoop.y - 70, '空心入網 SWISH!', '#38bdf8', 20);
+            } else if (isThreePointer) {
+                spawnFloatingText(hoop.x, hoop.y - 70, '外線三分球！', '#f87171', 20);
+            }
+
+            if (streak >= 3) {
+                spawnFloatingText(hoop.x - 10, hoop.y - 102, `🔥 ${streak} 連進！`, '#fb923c', 19);
+            }
+        }
+
+        // ==========================================
+        // 5. 畫面繪製 (NBA 球場、籃架、拋物線、籃球)
+        // ==========================================
+        function drawCourtBackground() {
+            // 1. 球館深邃背景漸層 (聚光燈氛圍)
+            const bgGrad = ctx.createRadialGradient(
+                hoop.x - width * 0.15,
+                hoop.y + 40,
+                40,
+                width * 0.5,
+                height * 0.45,
+                Math.max(width, height) * 0.85
+            );
+            bgGrad.addColorStop(0, '#1e2c47');
+            bgGrad.addColorStop(0.55, '#11192b');
+            bgGrad.addColorStop(1, '#080c14');
+            ctx.fillStyle = bgGrad;
+            ctx.fillRect(0, 0, width, height);
+
+            // 球館頂部聚光燈光束裝飾
+            ctx.save();
+            ctx.globalAlpha = 0.06;
+            ctx.fillStyle = '#ffffff';
+            ctx.beginPath();
+            ctx.moveTo(width * 0.25, 0);
+            ctx.lineTo(width * 0.05, court.floorY);
+            ctx.lineTo(width * 0.55, court.floorY);
+            ctx.closePath();
+            ctx.fill();
+
+            ctx.beginPath();
+            ctx.moveTo(width * 0.72, 0);
+            ctx.lineTo(width * 0.48, court.floorY);
+            ctx.lineTo(width * 0.98, court.floorY);
+            ctx.closePath();
+            ctx.fill();
+            ctx.restore();
+
+            // 場邊 NBA 風格 LED 廣告看板條帶
+            const ledY = court.floorY - 26;
+            ctx.fillStyle = '#0d1526';
+            ctx.fillRect(0, ledY, width, 26);
+            ctx.fillStyle = '#c8102e';
+            ctx.fillRect(0, ledY, width, 3);
+            ctx.fillStyle = '#1d428a';
+            ctx.fillRect(0, ledY + 23, width, 3);
+
+            // LED 看板文字
+            ctx.save();
+            ctx.font = '900 12px "Oswald", "Noto Sans TC", sans-serif';
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.22)';
+            ctx.textAlign = 'center';
+            const stepText = 260;
+            for (let tx = 120; tx < width; tx += stepText) {
+                ctx.fillText('籃球_  •  PRO BASKETBALL ARENA  •  3PT LINE', tx, ledY + 17);
+            }
+            ctx.restore();
+
+            // 2. 楓木色硬木地板 (Hardwood Court)
+            const floorHeight = height - court.floorY;
+            const woodGrad = ctx.createLinearGradient(0, court.floorY, 0, height);
+            woodGrad.addColorStop(0, '#d69a5c');
+            woodGrad.addColorStop(0.25, '#c68646');
+            woodGrad.addColorStop(1, '#9e622b');
+            ctx.fillStyle = woodGrad;
+            ctx.fillRect(0, court.floorY, width, floorHeight);
+
+            // 木地板拼接線條
+            ctx.strokeStyle = 'rgba(92, 48, 14, 0.25)';
+            ctx.lineWidth = 1;
+            const plankRows = 4;
+            const rowH = floorHeight / plankRows;
+            for (let r = 1; r < plankRows; r++) {
+                const py = court.floorY + r * rowH;
+                ctx.beginPath();
+                ctx.moveTo(0, py);
+                ctx.lineTo(width, py);
+                ctx.stroke();
+            }
+
+            // 地板頂部邊線與三分線標記
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(0, court.floorY, width, 3);
+
+            // 三分線地面標示與小標籤
+            ctx.fillStyle = '#c8102e';
+            ctx.fillRect(court.threePointX - 3, court.floorY, 6, 14);
+            ctx.font = 'bold 11px "Noto Sans TC", sans-serif';
+            ctx.fillStyle = 'rgba(255,255,255,0.75)';
+            ctx.textAlign = 'center';
+            ctx.fillText('三分線 (3PT)', court.threePointX, court.floorY + 26);
+        }
+
+        /**
+         * 繪製籃架支柱、透明玻璃籃板、方框與籃框後緣
+         */
+        function drawHoopBackLayer() {
+            const boardHeight = hoop.boardBottom - hoop.boardTop;
+
+            // 1. 籃架重型支柱 (延伸至地板)
+            const stanchionX = hoop.boardX + hoop.boardWidth + 14;
+            ctx.fillStyle = '#141d2e';
+            ctx.fillRect(stanchionX, hoop.y - 10, 26, court.floorY - (hoop.y - 10));
+            // 支柱防護軟墊 (NBA 藍)
+            ctx.fillStyle = '#1d428a';
+            ctx.beginPath();
+            ctx.roundRect(stanchionX - 4, court.floorY - 125, 34, 125, 4);
+            ctx.fill();
+
+            // 籃板連接支架
+            ctx.strokeStyle = '#334155';
+            ctx.lineWidth = 6;
+            ctx.beginPath();
+            ctx.moveTo(hoop.boardX + hoop.boardWidth, hoop.y - 18);
+            ctx.lineTo(stanchionX + 6, hoop.y - 18);
+            ctx.moveTo(hoop.boardX + hoop.boardWidth, hoop.y + 12);
+            ctx.lineTo(stanchionX + 6, hoop.y + 12);
+            ctx.stroke();
+
+            // 2. 鋼化玻璃籃板
+            ctx.save();
+            ctx.fillStyle = 'rgba(226, 241, 255, 0.22)';
+            ctx.strokeStyle = '#e2e8f0';
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.roundRect(hoop.boardX, hoop.boardTop, hoop.boardWidth, boardHeight, 3);
+            ctx.fill();
+            ctx.stroke();
+
+            // 籃板紅色外框與射手小方框 (Shooter's Square) 側面投影標記
+            ctx.fillStyle = '#c8102e';
+            ctx.fillRect(hoop.boardX - 1, hoop.y - 34, 4, 34);
+            ctx.restore();
+
+            // 3. 籃框連接頸部 (橘紅色)
+            ctx.fillStyle = '#ea580c';
+            ctx.fillRect(hoop.rightRim.x, hoop.y - 4, hoop.boardX - hoop.rightRim.x, 8);
+
+            // 4. 籃框後側半環 (被籃球遮擋的後方部分)
+            ctx.save();
+            ctx.strokeStyle = '#c2410c';
+            ctx.lineWidth = 5;
+            ctx.beginPath();
+            ctx.ellipse(hoop.x, hoop.y, hoop.rimRadius, 6, 0, Math.PI, Math.PI * 2);
+            ctx.stroke();
+            ctx.restore();
+        }
+
+        /**
+         * 繪製動態物理籃網與籃框前緣 (繪製在籃球上層，呈現穿網立體感)
+         */
+        function drawHoopFrontLayer() {
+            const topLeft = hoop.leftRim.x + 3;
+            const topRight = hoop.rightRim.x - 3;
+            const topWidth = topRight - topLeft;
+            const bottomWidth = topWidth * 0.64;
+            const bottomCenter = hoop.x + hoop.netSway;
+            const bottomLeft = bottomCenter - bottomWidth / 2;
+            const bottomRight = bottomCenter + bottomWidth / 2;
+            const bottomY = hoop.y + hoop.netHeight;
+
+            // 繪製菱形交錯白色籃網
+            ctx.save();
+            ctx.strokeStyle = 'rgba(248, 250, 252, 0.88)';
+            ctx.lineWidth = 2;
+            ctx.lineCap = 'round';
+
+            const cols = 6;
+            const rows = 4;
+
+            // 計算網格節點
+            const grid = [];
+            for (let r = 0; r <= rows; r++) {
+                const t = r / rows;
+                // 曲線收腰效果
+                const easeT = Math.pow(t, 0.85);
+                const rowY = hoop.y + t * hoop.netHeight;
+                const swayOffset = hoop.netSway * Math.sin(t * Math.PI * 0.7);
+                const curLeft = topLeft + (bottomLeft - topLeft) * easeT + swayOffset * 0.4;
+                const curRight = topRight + (bottomRight - topRight) * easeT + swayOffset * 0.4;
+
+                const rowNodes = [];
+                for (let c = 0; c <= cols; c++) {
+                    const u = c / cols;
+                    rowNodes.push({
+                        x: curLeft + (curRight - curLeft) * u,
+                        y: rowY
+                    });
+                }
+                grid.push(rowNodes);
+            }
+
+            // 繪製交叉網線
+            for (let r = 0; r < rows; r++) {
+                for (let c = 0; c < cols; c++) {
+                    const p1 = grid[r][c];
+                    const p2 = grid[r][c + 1];
+                    const p3 = grid[r + 1][c];
+                    const p4 = grid[r + 1][c + 1];
+
+                    ctx.beginPath();
+                    ctx.moveTo(p1.x, p1.y);
+                    ctx.lineTo(p4.x, p4.y);
+                    ctx.moveTo(p2.x, p2.y);
+                    ctx.lineTo(p3.x, p3.y);
+                    ctx.stroke();
+                }
+            }
+            ctx.restore();
+
+            // 繪製籃框前側主環 (NBA 標準橘紅色 + 進球金光)
+            ctx.save();
+            if (hoop.rimFlash > 0) {
+                ctx.shadowColor = '#fdb927';
+                ctx.shadowBlur = 18 * hoop.rimFlash;
+            }
+            ctx.strokeStyle = hoop.rimFlash > 0.2 ? '#fb923c' : '#f97316';
+            ctx.lineWidth = 6;
+            ctx.lineCap = 'round';
+            ctx.beginPath();
+            ctx.ellipse(hoop.x, hoop.y, hoop.rimRadius, 6, 0, 0, Math.PI);
+            ctx.stroke();
+
+            // 籃框前緣高光
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.45)';
+            ctx.lineWidth = 1.5;
+            ctx.beginPath();
+            ctx.ellipse(hoop.x, hoop.y - 1, hoop.rimRadius - 2, 4, 0, 0.15, Math.PI - 0.15);
+            ctx.stroke();
+            ctx.restore();
+        }
+
+        /**
+         * 繪製拉弓指示器與拋物線預測虛線
+         */
+        function drawAimTrajectory() {
+            if (!aim.isDragging || ball.state !== 'AIMING' || aim.powerRatio < 0.08) return;
+
+            ctx.save();
+
+            // 1. 拉弓力道指示線 (從球心向後拉的方向)
+            const pullDx = aim.currX - aim.startX;
+            const pullDy = aim.currY - aim.startY;
+            const pullLen = Math.min(130, Math.hypot(pullDx, pullDy));
+            if (pullLen > 4) {
+                const angle = Math.atan2(pullDy, pullDx);
+                const endX = ball.x + Math.cos(angle) * pullLen;
+                const endY = ball.y + Math.sin(angle) * pullLen;
+
+                ctx.strokeStyle = 'rgba(253, 185, 39, 0.45)';
+                ctx.lineWidth = 3;
+                ctx.setLineDash([4, 4]);
+                ctx.beginPath();
+                ctx.moveTo(ball.x, ball.y);
+                ctx.lineTo(endX, endY);
+                ctx.stroke();
+                ctx.setLineDash([]);
+
+                // 拉動端點圓環
+                ctx.fillStyle = '#fdb927';
+                ctx.beginPath();
+                ctx.arc(endX, endY, 6, 0, Math.PI * 2);
+                ctx.fill();
+            }
+
+            // 2. 拋物線預測點 (模擬物理軌跡)
+            let simX = ball.x;
+            let simY = ball.y;
+            let simVx = aim.launchVx;
+            let simVy = aim.launchVy;
+            const simDt = 0.032;
+            const dotsCount = 22;
+
+            for (let i = 1; i <= dotsCount; i++) {
+                simVy += GRAVITY * simDt;
+                simVx *= Math.pow(AIR_DRAG, simDt * 60);
+                simVy *= Math.pow(AIR_DRAG, simDt * 60);
+                simX += simVx * simDt;
+                simY += simVy * simDt;
+
+                if (simY > court.floorY || simX > hoop.boardX) break;
+
+                const progress = 1 - i / (dotsCount + 1);
+                ctx.fillStyle = i % 2 === 0
+                    ? `rgba(253, 185, 39, ${0.9 * progress})`
+                    : `rgba(255, 255, 255, ${0.75 * progress})`;
+
+                ctx.beginPath();
+                ctx.arc(simX, simY, Math.max(2.5, 5.5 * progress), 0, Math.PI * 2);
+                ctx.fill();
+            }
+
+            // 3. 力量百分比提示小標籤
+            const pct = Math.round(aim.powerRatio * 100);
+            ctx.font = 'bold 12px "Oswald", sans-serif';
+            ctx.fillStyle = '#fdb927';
+            ctx.textAlign = 'center';
+            ctx.fillText(`${pct}%`, ball.x, ball.y - ball.radius - 14);
+
+            ctx.restore();
+        }
+
+        /**
+         * 繪製高質感立體紋路籃球與地板陰影
+         */
+        function drawBasketball() {
+            // 1. 地板動態陰影 (隨球高度改變大小與透明度)
+            const heightAboveFloor = Math.max(0, court.floorY - (ball.y + ball.radius));
+            const shadowScale = Math.max(0.25, 1 - heightAboveFloor / (height * 0.85));
+            ctx.save();
+            ctx.fillStyle = `rgba(0, 0, 0, ${0.42 * shadowScale})`;
+            ctx.beginPath();
+            ctx.ellipse(
+                ball.x,
+                court.floorY + 3,
+                ball.radius * 1.15 * shadowScale,
+                5 * shadowScale,
+                0,
+                0,
+                Math.PI * 2
+            );
+            ctx.fill();
+            ctx.restore();
+
+            // 2. 飛行尾跡殘影
+            if (ball.state === 'FLYING' && ball.trail.length > 2) {
+                for (let i = 0; i < ball.trail.length; i++) {
+                    const pt = ball.trail[i];
+                    const ratio = (i + 1) / ball.trail.length;
+                    ctx.fillStyle = `rgba(249, 115, 22, ${ratio * 0.16})`;
+                    ctx.beginPath();
+                    ctx.arc(pt.x, pt.y, ball.radius * ratio * 0.82, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+            }
+
+            // 3. 籃球本體
+            ctx.save();
+            ctx.translate(ball.x, ball.y);
+
+            // 待機狀態微弱呼吸光環提示可拖曳
+            if (ball.state === 'IDLE') {
+                const pulse = 1 + Math.sin(performance.now() * 0.005) * 0.08;
+                ctx.strokeStyle = 'rgba(253, 185, 39, 0.35)';
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                ctx.arc(0, 0, ball.radius * 1.25 * pulse, 0, Math.PI * 2);
+                ctx.stroke();
+            }
+
+            // 球體漸層上色
+            const ballGrad = ctx.createRadialGradient(
+                -ball.radius * 0.32,
+                -ball.radius * 0.32,
+                ball.radius * 0.1,
+                0,
+                0,
+                ball.radius
+            );
+            ballGrad.addColorStop(0, '#fb923c');
+            ballGrad.addColorStop(0.55, '#ea580c');
+            ballGrad.addColorStop(1, '#9a3412');
+
+            ctx.fillStyle = ballGrad;
+            ctx.beginPath();
+            ctx.arc(0, 0, ball.radius, 0, Math.PI * 2);
+            ctx.fill();
+
+            // 旋轉籃球經典黑色筋線 (Ribs)
+            ctx.rotate(ball.rotation);
+            ctx.beginPath();
+            ctx.arc(0, 0, ball.radius - 0.5, 0, Math.PI * 2);
+            ctx.clip(); // 裁切在球體圓形範圍內
+
+            ctx.strokeStyle = '#1c1917';
+            ctx.lineWidth = 1.8;
+
+            // 水平中線與垂直中線
+            ctx.beginPath();
+            ctx.moveTo(-ball.radius, 0);
+            ctx.lineTo(ball.radius, 0);
+            ctx.moveTo(0, -ball.radius);
+            ctx.lineTo(0, ball.radius);
+            ctx.stroke();
+
+            // 左右弧形筋線
+            ctx.beginPath();
+            ctx.arc(-ball.radius * 0.78, 0, ball.radius * 0.72, -Math.PI * 0.42, Math.PI * 0.42);
+            ctx.stroke();
+
+            ctx.beginPath();
+            ctx.arc(ball.radius * 0.78, 0, ball.radius * 0.72, Math.PI * 0.58, Math.PI * 1.42);
+            ctx.stroke();
+
+            ctx.restore();
+
+            // 球體外輪廓細邊
+            ctx.strokeStyle = '#431407';
+            ctx.lineWidth = 1.2;
+            ctx.beginPath();
+            ctx.arc(ball.x, ball.y, ball.radius, 0, Math.PI * 2);
+            ctx.stroke();
+        }
+
+        /**
+         * 繪製慶祝粒子與浮動得分提示
+         */
+        function drawEffects() {
+            // 粒子
+            for (const p of particles) {
+                ctx.save();
+                ctx.globalAlpha = p.alpha;
+                ctx.fillStyle = p.color;
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.restore();
+            }
+
+            // 浮動文字
+            for (const ft of floatingTexts) {
+                ctx.save();
+                ctx.globalAlpha = ft.alpha;
+                ctx.font = `900 ${ft.size}px "Noto Sans TC", "Oswald", sans-serif`;
+                ctx.textAlign = 'center';
+                ctx.lineWidth = 4;
+                ctx.strokeStyle = 'rgba(10, 14, 23, 0.9)';
+                ctx.strokeText(ft.text, ft.x, ft.y);
+                ctx.fillStyle = ft.color;
+                ctx.fillText(ft.text, ft.x, ft.y);
+                ctx.restore();
+            }
+        }
+
+        // ==========================================
+        // 6. 主動畫迴圈 (Main Loop)
+        // ==========================================
+        let lastTime = 0;
+
+        function gameLoop(timestamp) {
+            if (!lastTime) lastTime = timestamp;
+            // 限制最大單幀時間避免切換分頁後物理暴衝
+            const dt = Math.min(0.05, (timestamp - lastTime) / 1000);
+            lastTime = timestamp;
+
+            updatePhysics(dt);
+
+            // 清除並依圖層順序繪製
+            ctx.clearRect(0, 0, width, height);
+            drawCourtBackground();
+            drawHoopBackLayer();
+            drawAimTrajectory();
+            drawBasketball();
+            drawHoopFrontLayer();
+            drawEffects();
+
+            requestAnimationFrame(gameLoop);
+        }
+
+        // 視窗載入與大小變更事件
+        window.addEventListener('resize', resizeCanvas);
+        window.onload = function () {
+            resizeCanvas();
+            setBallSpawnPosition(false);
+            requestAnimationFrame(gameLoop);
+        };
+    </script>
+</body>
+</html>
